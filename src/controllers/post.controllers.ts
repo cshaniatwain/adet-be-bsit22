@@ -1,47 +1,106 @@
-import * as Post from '../models/post.model.js';
+import type { Context } from "hono";
+import type { ResultSetHeader } from "mysql2";
+import pool from "../config/db.js";
+import type { CreatePost, Post, UpdatePost } from "../models/posts.model.js";
 
-export const getPosts = async (c: any) => {
-  const posts = await Post.getAllPosts();
-  return c.json(posts);
-};
+export async function getAllPosts(context: Context) {
+    try {
+        const [rows] = await pool.query<Post[]>('SELECT * FROM posts');
+        return context.json(rows, 200);
+    } catch (error) {
+        console.log(error);
+        return context.json({ message: 'Error fetching posts' }, 500);
+    }
+}
 
-export const getPost = async (c: any) => {
-  const id = Number(c.req.param('id'));
+export async function getPostById(context: Context) {
+    try {
+        const postId = context.req.param('id');
+        const [rows] = await pool.query<Post[]>('SELECT * FROM posts WHERE post_id = ?',[postId]);
+        const data = rows[0];
 
-  const post = await Post.getPostById(id);
+        if (data) {
+            return context.json(data, 200);
+        }
+        return context.json(null, 200);
+    } catch (error) {
+        console.log(error);
+        return context.json({ message: 'Internal server error' }, 500);
+    }
+}
 
-  if (!post) {
-    return c.json({ message: 'Post not found' }, 404);
-  }
+export async function createPost(context: Context) {
+    try {
+        const body: CreatePost | CreatePost[] = await context.req.json();
+        const posts = Array.isArray(body) ? body : [body];
 
-  return c.json(post);
-};
+        for (const post of posts) {
+            if (!post.title || !post.description || !post.status) {
+                return context.json({ message: 'Missing required fields' }, 400);
+            }
+        }
+        const createdPosts = [];
 
-export const addPost = async (c: any) => {
-  const body = await c.req.json();
+        for (const post of posts) {
+            const [result] = await pool.query<ResultSetHeader>('INSERT INTO posts (title, description, status) VALUES (?, ?, ?)',[post.title, post.description, post.status]);
+            const postId = result.insertId;
+            const [data] = await pool.query<Post[]>(
+                'SELECT * FROM posts WHERE post_id = ?',
+                [postId]
+            );
+            createdPosts.push(data[0]);
+        }
+        return context.json(createdPosts, 201);
+    } catch (error) {
+        console.log(error);
+        return context.json({ message: 'Error creating post' }, 500);
+    }
+}
 
-  if (!body.title || !body.content) {
-    return c.json({ message: 'Title and content required' }, 400);
-  }
+export async function deletePostById(context: Context) {
+    try {
+        const postId = context.req.param('id');
 
-  const result = await Post.createPost(body.title, body.content);
+        await pool.query<ResultSetHeader>('DELETE FROM posts WHERE post_id = ?',[postId]);
+        return context.json({ message: 'Post deleted successfully' }, 200);
 
-  return c.json({ message: 'Created', result });
-};
+    } catch (error) {
+        console.log(error);
+        return context.json({ message: 'Error deleting post' }, 500);
+    }
+}
 
-export const editPost = async (c: any) => {
-  const id = Number(c.req.param('id'));
-  const body = await c.req.json();
+export async function updatePostById(context: Context) {
+    try {
+        const postId = context.req.param('id');
+        const body: UpdatePost = await context.req.json();
+        const [existingRows] = await pool.query<Post[]>('SELECT * FROM posts WHERE post_id = ?',[postId]);
 
-  const result = await Post.updatePost(id, body.status);
+        if (!existingRows || existingRows.length === 0) {
+            return context.json({ message: 'Post not found' }, 404);
+        }
+        const existing = existingRows[0];
 
-  return c.json({ message: 'Updated', result });
-};
+        if (!body.title && !body.description && !body.status) {
+            return context.json({ message: 'Provide at least one field to update' }, 400);
+        }
 
-export const removePost = async (c: any) => {
-  const id = Number(c.req.param('id'));
+        const updatedPost: UpdatePost = {title: body.title ?? existing.title, description: body.description ?? existing.description, status: body.status ?? existing.status};
 
-  const result = await Post.deletePost(id);
+        if (updatedPost.status && updatedPost.status !== 'Active' && updatedPost.status !== 'Inactive') {
+            return context.json({ message: "status must be 'Active' or 'Inactive'" }, 400);
+        }
 
-  return c.json({ message: 'Deleted', result });
-};
+        await pool.query(
+            'UPDATE posts SET title = ?, description = ?, status = ? WHERE post_id = ?',
+            [updatedPost.title, updatedPost.description, updatedPost.status, postId]
+        );
+
+        const [data] = await pool.query<Post[]>('SELECT * FROM posts WHERE post_id = ?',[postId]);
+        return context.json(data[0], 200);
+
+    } catch (error) {
+        console.log(error);
+        return context.json({ message: 'Error updating post' }, 500);
+    }
+}
