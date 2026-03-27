@@ -1,15 +1,18 @@
-import { Hono } from "hono";
-import { serve } from "@hono/node-server";
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import posts from './routes/posts.routes.js'
 
-const app = new Hono();
+const app = new Hono()
 
-app.get("/", (c) => {
-  return c.text("Server is working 🚀");
-});
+app.get('/', (c) => {
+  return c.text('Hello Hono!')
+})
+
+app.route('/posts', posts)
 
 serve({
   fetch: app.fetch,
-  port: 3000,
-});
-
-console.log("Server running on http://localhost:3000");
+  port: 3000
+}, (info) => {
+  console.log(`Server is running on http://localhost:${info.port}`)
+})
