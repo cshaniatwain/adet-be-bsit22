@@ -1,11 +1,16 @@
 import mysql from 'mysql2/promise';
-import dotenv from 'dotenv';
 
-dotenv.config();
+const dbConfig = {
+    host: 'localhost',
+    port: 3306,
+    user: 'root',
+    password: 'admin123',
+    database: 'bsit_22',
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+};
 
-export const db = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASS,
-  database: process.env.DB_NAME,
-});
+const pool = mysql.createPool(dbConfig);
+
+export default pool;
