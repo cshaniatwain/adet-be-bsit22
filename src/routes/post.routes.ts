@@ -1,18 +1,11 @@
-import { Hono } from 'hono';
-import {
-  getPosts,
-  getPost,
-  addPost,
-  editPost,
-  removePost,
-} from '../controllers/post.controllers.js';
+import { Hono } from "hono";
+import { createPost, deletePostById, getAllPosts, getPostById } from "../controllers/posts.controller.js";
 
-const postRoutes = new Hono();
+const posts = new Hono();
 
-postRoutes.get('/posts', getPosts);
-postRoutes.get('/posts/:id', getPost);
-postRoutes.post('/posts', addPost);
-postRoutes.put('/posts/:id', editPost);
-postRoutes.delete('/posts/:id', removePost);
+posts.get("/posts", getAllPosts);
+posts.get("/posts/:id", getPostById);
+posts.post("/posts", createPost);
+posts.delete("/posts/:id", deletePostById);
 
-export default postRoutes;
+export default posts;
